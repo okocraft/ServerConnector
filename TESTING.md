@@ -1,0 +1,111 @@
+# Game Test Guidelines
+
+## Scope
+
+These tests cover what ServerConnector promises to the players and operators of a Velocity proxy: who may connect to the proxy and to a server, `/<server-name>` commands, the join / switch / leave messages, and the fallback server after a kick. Configuration parsing and message formatting are not repeated here.
+
+The operations are automated in [`e2e/`](e2e) (one scenario file per `OP`), on a real Velocity proxy with plain Paper backends, LuckPerms and bot players, using [`paper-e2e`](https://github.com/okocraft/public-ops/tree/main/paper-e2e). Run them with `./gradlew build` and then `pnpm run e2e` in `e2e/`, or start the `E2E` workflow before a release.
+
+Not covered: the first-join message (it needs LuckPerms to report a first login of a user, which a fresh test proxy does not distinguish reliably), and a Velocity plugin together with a Paper plugin.
+
+## Core Behaviors
+
+### CB-001: Connecting needs the matching permission
+
+**Description:** With the default configuration, joining the proxy needs `serverconnector.connect.proxy` (a refused player is kicked with a message), and connecting to a server needs `serverconnector.connect.<server>` (or the node configured for it). A player denied a server is told so and stays where they are. The initial server is the fallback server when the player may not use the default one.
+
+**Importance:** It decides who gets into which server.
+
+**Related code:** `listener/PlayerListener.java` (`onLogin`, `onChooseInitialServer`, `onConnect`).
+
+### CB-002: Join, switch and leave are announced
+
+**Description:** When enabled in `message-sending-setting`, the players on the proxy are told that a player joined the proxy, was moved to a server, or left.
+
+**Importance:** The notifications are how players see each other come and go.
+
+**Related code:** `PlayerListener#onServerConnect`, `onDisconnect`.
+
+### CB-003: `/<server-name>` connects a player
+
+**Description:** `/<server-name>` connects the sender to the server (permission `serverconnector.slashserver.<server-name>`), says "Connecting...", refuses a player who is already there, and `/<server-name> <player>` moves another player (`serverconnector.slashserver.other-players`).
+
+**Importance:** It is the everyday way to move between servers.
+
+**Related code:** `command/SlashServerCommand.java`.
+
+### CB-004: A kicked player is sent to the fallback server
+
+**Description:** A player kicked by a server (not during the connection) is redirected to `server-to-send-when-kicked` and told the server and the reason.
+
+**Importance:** Without it a kick from a game server disconnects the player from the whole network.
+
+**Related code:** `PlayerListener#onKick`.
+
+## Platform Dependency Points
+
+### DP-001: Velocity's connection events
+
+**Platform:** Velocity API.
+
+**Usage:** `LoginEvent` (deny), `PlayerChooseInitialServerEvent`, `ServerPreConnectEvent` (deny), `ServerPostConnectEvent`, `KickedFromServerEvent` (redirect), `DisconnectEvent`.
+
+**Affected behaviors:** CB-001, CB-002, CB-004.
+
+**Regression risks:** An event stops firing, the result type changes, or the order of events changes so that a denial or a redirect is lost.
+
+### DP-002: Velocity's permission and command APIs, and LuckPerms
+
+**Platform:** Velocity API, LuckPerms (`Player#hasPermission`).
+
+**Usage:** `hasPermission` for every node above; commands registered for each server.
+
+**Affected behaviors:** CB-001, CB-003.
+
+## Viewpoints and Operations
+
+### OP-001: Join, switch and leave notifications (`e2e/op-001.scenario.ts`)
+
+**Setup:** two backends (`hub`, `game`), permissions off, two bots. **Operation:** Bob joins after Alice; Bob is moved to `game`; Bob leaves.
+
+**Verify:** Alice is told, in turn, that Bob joined the proxy, was moved to the server game, and left the proxy.
+
+**Covers:** CB-002, DP-001
+
+### OP-002: Kick and fallback (`e2e/op-002.scenario.ts`)
+
+**Setup:** three backends (`hub`, `game`, `safe`) and `server-to-send-when-kicked: "safe"`. The fallback is not the proxy's own first server, because Velocity would send a kicked player there by itself and the check would pass without the plugin (a run without the plugin showed it).
+
+**Operation:** Alice is moved to `game`; `game`'s console kicks her with a reason.
+
+**Verify:** The proxy reports her on `safe`, still connected, and she read the server name and the reason in the plugin's message.
+
+**Covers:** CB-004, DP-001
+
+### OP-003: Permissions (`e2e/op-003.scenario.ts`)
+
+**Setup:** LuckPerms; the default group has the proxy and `hub` nodes. **Operation:** Alice joins; `send Alice game` without the `game` node; the node is granted and the same `send` is repeated; the proxy node is removed and a new player joins.
+
+**Verify:** Alice lands on `hub`; the first `send` is refused with the message and she stays; after the grant it works (the control); the new player is refused at login with the reason.
+
+**Covers:** CB-001, DP-001, DP-002
+
+### OP-004: `/game` (`e2e/op-004.scenario.ts`)
+
+**Operation:** Alice types `/game` without `serverconnector.slashserver.game`, then with it, then once more.
+
+**Verify:** The first is refused and she stays; the second says it is connecting and she ends up on `game`; the third says she is already connected.
+
+**Covers:** CB-003, DP-002
+
+## Conditional Test Areas
+
+### CT-001: Velocity connection events
+
+**Trigger:** A Velocity update that touches the player connection flow or its events.
+
+**Related dependency points:** DP-001
+
+**Possible regressions:** A denial or a redirect is ignored, or a notification is sent twice or not at all.
+
+**Recommended verification:** Run `OP-001` to `OP-003` against the new Velocity (the version comes from `gradle/libs.versions.toml`).

@@ -1,0 +1,19 @@
+{
+  "platform": "velocity",
+  "velocity": {
+    "fromCatalog": "../gradle/libs.versions.toml#velocity"
+  },
+  "backend": {
+    "minecraft": "26.3"
+  },
+  "plugins": [
+    "../build/libs/ServerConnector-*.jar"
+  ],
+  "dependencies": [
+    "luckperms"
+  ],
+  "reset": [
+    "plugins/serverconnector",
+    "plugins/luckperms"
+  ]
+}
