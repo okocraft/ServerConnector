@@ -1,8 +1,8 @@
 {
   "id": "serverconnector",
   "name": "ServerConnector",
-  "version": "${project.version}",
-  "description": "${project.description}",
+  "version": "${projectVersion}",
+  "description": "A Velocity plugin that provides utility functions related to connecting servers.",
   "authors": [
     "Siroshun09"
   ],
