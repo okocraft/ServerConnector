@@ -50,7 +50,7 @@ export default proxyScenario({
     });
 
     await t.step("The console grants the permission; Alice types /game", async () => {
-      env.grant("serverconnector.slashserver.game");
+      await env.grant("serverconnector.slashserver.game");
       // The grant takes a moment to reach the proxy: type until she is told she is connecting.
       let replies: string[] = [];
       await env.waitUntil(
@@ -114,7 +114,7 @@ export default proxyScenario({
     );
 
     await t.step("The console grants other-players; Alice types /game Bob", async () => {
-      env.grant("serverconnector.slashserver.other-players");
+      await env.grant("serverconnector.slashserver.other-players");
       // The grant takes a moment to reach the proxy: type until Alice is told she connects Bob.
       let replies: string[] = [];
       const accepted = await env.waitUntil(

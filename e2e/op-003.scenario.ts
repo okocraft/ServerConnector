@@ -62,7 +62,7 @@ export default proxyScenario({
     await t.step(
       "The console grants serverconnector.connect.game and sends Alice again",
       async () => {
-        env.grant("serverconnector.connect.game");
+        await env.grant("serverconnector.connect.game");
         // The grant takes a moment to reach the proxy: send until it works.
         const moved = await env.waitUntil(
           async () => {
