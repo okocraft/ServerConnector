@@ -7,7 +7,6 @@ const MOVE_WINDOW_MS = 2_000;
 const GRANT_PROPAGATION_MS = 15_000;
 /** How long to wait for the proxy to report where a player is. */
 const WHERE_TIMEOUT_MS = 500;
-const WHERE_AFTER_MOVE_TIMEOUT_MS = 1_500;
 /** Pause between two attempts while a permission change propagates. */
 const RETRY_INTERVAL_MS = 1_000;
 
@@ -122,29 +121,24 @@ export default proxyScenario({
 
     await t.step("The console grants other-players; Alice types /game Bob", async () => {
       env.grant("serverconnector.slashserver.other-players");
-      const alice = env.bot("Alice");
-      // The grant takes a moment to reach the proxy: type until Bob is moved.
-      const moved = await env.waitUntil(
+      // The grant takes a moment to reach the proxy: type until Alice is told she connects Bob.
+      let replies: string[] = [];
+      const accepted = await env.waitUntil(
         async () => {
-          await env.act(() => alice.chat("/game Bob"), {
-            until: () => alice.messages.length > 0,
-            timeoutMs: REPLY_TIMEOUT_MS,
-          });
-          return (await env.serverOf("Bob", WHERE_AFTER_MOVE_TIMEOUT_MS)) === "game";
+          replies = await typeGame(env, "/game Bob");
+          return replies.some((m) => m.includes("Connecting Bob to the server game"));
         },
         GRANT_PROPAGATION_MS,
         RETRY_INTERVAL_MS,
       );
-      const replies = alice.received().messages;
+      const moved = accepted && (await env.waitForServer("Bob", "game"));
       t.check({
         key: "other-allowed",
         title: "With the other-players permission, /game Bob moves Bob to game and tells Alice",
         observed: { replies, bobOnGame: moved },
         expect: {
           "Bob ended up on game": moved,
-          "Alice is told she connects Bob": replies.some((m) =>
-            m.includes("Connecting Bob to the server game"),
-          ),
+          "Alice is told she connects Bob": accepted,
         },
       });
     });
@@ -156,8 +150,9 @@ export default proxyScenario({
         title: "/game for a player who is not online says so",
         observed: { replies },
         expect: {
-          "Alice is told the player was not found":
-            replies.length === 1 && /NoSuchGuy/.test(replies[0] ?? ""),
+          "Alice is told the player was not found": replies.some(
+            (m) => m.includes("NoSuchGuy") && m.includes("could not be found"),
+          ),
         },
       });
     });

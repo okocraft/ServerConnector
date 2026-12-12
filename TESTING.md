@@ -124,4 +124,4 @@ The plugin loads without errors, and a player joins through the proxy and ends u
 
 **Possible regressions:** A denial or a redirect is ignored, or a notification is sent twice or not at all.
 
-**Recommended verification:** Run `OP-001` to `OP-003` against the new Velocity (the version comes from `gradle/libs.versions.toml`).
+**Recommended verification:** Run `OP-001` to `OP-005` against the new Velocity (the version comes from `gradle/libs.versions.toml`).
