@@ -64,7 +64,13 @@ Not covered: the first-join message (it needs LuckPerms to report a first login 
 
 ## Viewpoints and Operations
 
-### OP-001: Join, switch and leave notifications (`e2e/op-001.scenario.ts`)
+### OP-000: The plugin loads and a player can join
+
+The plugin loads without errors, and a player joins through the proxy and ends up on the first backend, with permission checks off.
+
+**Covers:** DP-001
+
+### OP-001: Join, switch and leave notifications
 
 **Setup:** two backends (`hub`, `game`), permissions off, two bots. **Operation:** Bob joins after Alice; Bob is moved to `game`; Bob leaves.
 
@@ -72,7 +78,7 @@ Not covered: the first-join message (it needs LuckPerms to report a first login 
 
 **Covers:** CB-002, DP-001
 
-### OP-002: Kick and fallback (`e2e/op-002.scenario.ts`)
+### OP-002: Kick and fallback
 
 **Setup:** three backends (`hub`, `game`, `safe`) and `server-to-send-when-kicked: "safe"`. The fallback is not the proxy's own first server, because Velocity would send a kicked player there by itself and the check would pass without the plugin (a run without the plugin showed it).
 
@@ -82,7 +88,7 @@ Not covered: the first-join message (it needs LuckPerms to report a first login 
 
 **Covers:** CB-004, DP-001
 
-### OP-003: Permissions (`e2e/op-003.scenario.ts`)
+### OP-003: Permissions
 
 **Setup:** LuckPerms; the default group has the proxy and `hub` nodes. **Operation:** Alice joins; `send Alice game` without the `game` node; the node is granted and the same `send` is repeated; the proxy node is removed and a new player joins.
 
@@ -90,7 +96,7 @@ Not covered: the first-join message (it needs LuckPerms to report a first login 
 
 **Covers:** CB-001, DP-001, DP-002
 
-### OP-004: `/game` (`e2e/op-004.scenario.ts`)
+### OP-004: `/game`
 
 **Operation:** Alice types `/game` without `serverconnector.slashserver.game`, then with it, then once more.
 

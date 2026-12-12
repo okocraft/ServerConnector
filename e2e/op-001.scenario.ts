@@ -1,6 +1,7 @@
-import { defineProxyScenario } from "@okocraft/paper-e2e";
+import { proxyScenario } from "@okocraft/paper-e2e";
+import { CONFIG_FILE } from "./support.ts";
 
-/** Permission checks off: the notifications and the kick fallback are what is tested. */
+/** Permission checks off: the notifications are what is tested. */
 const CONFIG = `server-to-send-when-kicked: "hub"
 message-sending-setting:
   join: true
@@ -11,50 +12,52 @@ server-permission:
   enable: false
 `;
 
-/** OP-001: join, switch and leave notifications reach the other players. */
-export default defineProxyScenario({
+const TELL_TIMEOUT_MS = 10_000;
+
+export default proxyScenario({
   id: "OP-001",
   title: "Join, server switch and leave are announced to the players on the proxy",
-  covers: ["CB-002"],
   backends: ["hub", "game"],
   bots: ["Alice", "Bob"],
-  files: { "plugins/serverconnector/config.yml": CONFIG },
-  async run(env, recorder) {
-    const alice = env.bot("Alice");
-    const bob = env.bot("Bob");
-    const joined = alice.messages.map((m) => m.text);
-    // Alice joined first, so she sees Bob's join; Bob only sees his own.
-    recorder.check(
-      "OP-001:join",
-      "Alice, who was already on, is told that Bob joined the proxy",
-      alice.messages.some((m) => m.text.includes("Bob joined the proxy.")),
-      JSON.stringify(joined),
-      ["CB-002"],
-    );
+  files: { [CONFIG_FILE]: CONFIG },
+  async run(env, t) {
+    const [alice, bob] = [env.bot("Alice"), env.bot("Bob")];
+    const toldAlice = (text: string): boolean => alice.messages.some((m) => m.text.includes(text));
 
-    alice.clear();
-    bob.clear();
-    env.proxy.command("send Bob game");
-    await alice.waitFor(() => alice.messages.some((m) => m.text.includes("moved to the server")), 15_000);
-    recorder.check(
-      "OP-001:switch",
-      "Alice is told that Bob has been moved to the server game",
-      alice.messages.some((m) => m.text.includes("Bob has been moved to the server game.")),
-      JSON.stringify(alice.messages.map((m) => m.text)),
-      ["CB-002"],
-    );
+    // Alice joined first, so she saw Bob's join; Bob only saw his own.
+    t.check({
+      key: "join",
+      title: "Alice, who was already on, is told that Bob joined the proxy",
+      observed: { alice: alice.received() },
+      expect: { "Alice is told Bob joined": toldAlice("Bob joined the proxy.") },
+    });
 
-    alice.clear();
-    await bob.quit();
-    await alice.waitFor(() => alice.messages.some((m) => m.text.includes("left the proxy")), 10_000);
-    recorder.check(
-      "OP-001:leave",
-      "Alice is told that Bob left the proxy",
-      alice.messages.some((m) => m.text.includes("Bob left the proxy.")),
-      JSON.stringify(alice.messages.map((m) => m.text)),
-      ["CB-002"],
-    );
-    const errors = env.proxy.errors();
-    recorder.check("OP-001:errors", "No errors in the proxy log", errors.length === 0, errors.join("\n") || "none", ["CB-002"]);
+    await t.step("The console moves Bob to game", async () => {
+      await env.act(() => env.proxy.command("send Bob game"), {
+        until: () => toldAlice("moved to the server"),
+        timeoutMs: TELL_TIMEOUT_MS,
+      });
+      t.check({
+        key: "switch",
+        title: "Alice is told that Bob has been moved to the server game",
+        observed: { alice: alice.received() },
+        expect: {
+          "Alice is told Bob moved to game": toldAlice("Bob has been moved to the server game."),
+        },
+      });
+    });
+
+    await t.step("Bob leaves", async () => {
+      await env.act(() => bob.quit(), {
+        until: () => toldAlice("left the proxy"),
+        timeoutMs: TELL_TIMEOUT_MS,
+      });
+      t.check({
+        key: "leave",
+        title: "Alice is told that Bob left the proxy",
+        observed: { alice: alice.received() },
+        expect: { "Alice is told Bob left": toldAlice("Bob left the proxy.") },
+      });
+    });
   },
 });

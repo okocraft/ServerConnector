@@ -1,67 +1,99 @@
-import { defineProxyScenario } from "@okocraft/paper-e2e";
+import { proxyScenario } from "@okocraft/paper-e2e";
+import { grant } from "./support.ts";
+
+const REPLY_TIMEOUT_MS = 5_000;
 
 /** The default configuration: permissions are checked for the proxy and for every server. */
-export default defineProxyScenario({
+export default proxyScenario({
   id: "OP-003",
   title: "Connecting to the proxy and to a server needs the matching permission",
-  covers: ["CB-001"],
   backends: ["hub", "game"],
-  // Not yet: the proxy permission is granted to the default group by setup, the server permissions as we go.
+  // The proxy permission and the hub permission are granted by setup; the game permission as we go.
   setupCommands: [
     "lpv group default permission set serverconnector.connect.proxy true",
     "lpv group default permission set serverconnector.connect.hub true",
   ],
-  async run(env, recorder) {
-    const alice = await env.tryJoin({ username: "Alice" });
-    recorder.check(
-      "OP-003:proxy-allowed",
-      "With serverconnector.connect.proxy Alice can join, and she lands on hub",
-      alice.joined && (await env.serverOf("Alice")) === "hub",
-      JSON.stringify(alice),
-      ["CB-001"],
+  async run(env, t) {
+    await t.step("Alice joins with serverconnector.connect.proxy", async () => {
+      const alice = await env.tryJoin({ username: "Alice" });
+      const on = await env.serverOf("Alice");
+      t.check({
+        key: "proxy-allowed",
+        title: "With serverconnector.connect.proxy Alice can join, and she lands on hub",
+        observed: { join: alice, aliceOn: on },
+        expect: { "Alice joined": alice.joined, "Alice is on hub": on === "hub" },
+      });
+    });
+
+    const alice = env.bot("Alice");
+    await t.step(
+      "The console sends Alice to game without serverconnector.connect.game",
+      async () => {
+        await env.act(() => env.proxy.command("send Alice game"), {
+          until: () => alice.messages.length > 0,
+          timeoutMs: REPLY_TIMEOUT_MS,
+        });
+        const seen = alice.received();
+        const on = await env.serverOf("Alice", 500);
+        t.check({
+          key: "server-denied",
+          title: "Without serverconnector.connect.game Alice is told so and stays on hub",
+          observed: { alice: seen, aliceOn: on },
+          expect: {
+            "Alice stays on hub": on === "hub",
+            "Alice is told she may not connect": seen.messages.some((m) =>
+              m.includes("don't have the permission to connect to the server game"),
+            ),
+          },
+        });
+      },
     );
 
-    // Denied: no serverconnector.connect.game yet.
-    env.bot("Alice").clear();
-    env.proxy.command("send Alice game");
-    await env.bot("Alice").waitFor(() => env.bot("Alice").messages.length > 0, 5000);
-    const denied = env.bot("Alice").messages.map((m) => m.text);
-    const stillHub = (await env.serverOf("Alice", 500)) === "hub";
-    recorder.check(
-      "OP-003:server-denied",
-      "Without serverconnector.connect.game Alice is told so and stays on hub",
-      stillHub && denied.some((m) => m.includes("don't have the permission to connect to the server game")),
-      `on hub=${stillHub} messages=${JSON.stringify(denied)}`,
-      ["CB-001"],
+    await t.step(
+      "The console grants serverconnector.connect.game and sends Alice again",
+      async () => {
+        grant(env, "serverconnector.connect.game");
+        // The grant takes a moment to reach the proxy: send until it works.
+        const moved = await env.waitUntil(
+          async () => {
+            env.proxy.command("send Alice game");
+            return (await env.serverOf("Alice", 1500)) === "game";
+          },
+          15_000,
+          1000,
+        );
+        t.check({
+          key: "server-allowed",
+          title: "With serverconnector.connect.game the same `send` moves Alice to game",
+          observed: { aliceOnGame: moved },
+          expect: { "Alice moved to game": moved },
+        });
+      },
     );
 
-    // Control: the same move works once the permission is granted.
-    env.proxy.command("lpv group default permission set serverconnector.connect.game true");
-    await env.waitUntil(async () => {
-      env.proxy.command("send Alice game");
-      return (await env.serverOf("Alice", 1500)) === "game";
-    }, 15_000, 1000);
-    const nowGame = (await env.serverOf("Alice", 500)) === "game";
-    recorder.check(
-      "OP-003:server-allowed",
-      "With serverconnector.connect.game the same `send` moves Alice to game",
-      nowGame,
-      `on game=${nowGame}`,
-      ["CB-001"],
+    await t.step(
+      "The console revokes serverconnector.connect.proxy; Carol tries to join",
+      async () => {
+        env.proxy.command("lpv group default permission unset serverconnector.connect.proxy");
+        // The revoke takes a moment too: probe with a throwaway player until logins are refused.
+        await env.waitUntil(
+          async () => !(await env.tryJoin({ username: "Bob" })).joined,
+          10_000,
+          1000,
+        );
+        const carol = await env.tryJoin({ username: "Carol" });
+        t.check({
+          key: "proxy-denied",
+          title: "Without serverconnector.connect.proxy a player is refused at login and told why",
+          observed: { join: carol },
+          expect: {
+            "Carol is refused": !carol.joined,
+            "the reason names the permission":
+              !carol.joined &&
+              carol.reason.includes("don't have the permission to connect to the proxy"),
+          },
+        });
+      },
     );
-
-    // Revoke the proxy permission: a new player is refused at login with the reason.
-    env.proxy.command("lpv group default permission unset serverconnector.connect.proxy");
-    await env.waitUntil(async () => !(await env.tryJoin({ username: "Bob" })).joined, 10_000, 1000);
-    const bob = await env.tryJoin({ username: "Carol" });
-    recorder.check(
-      "OP-003:proxy-denied",
-      "Without serverconnector.connect.proxy a player is refused at login and told why",
-      !bob.joined && bob.reason.includes("don't have the permission to connect to the proxy"),
-      JSON.stringify(bob),
-      ["CB-001"],
-    );
-    const errors = env.proxy.errors();
-    recorder.check("OP-003:errors", "No errors in the proxy log", errors.length === 0, errors.join("\n") || "none", ["CB-001"]);
   },
 });
