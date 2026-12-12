@@ -22,14 +22,16 @@ export default proxyScenario({
   files: { [CONFIG_FILE]: CONFIG },
   async run(env, t) {
     const [alice, bob] = [env.bot("Alice"), env.bot("Bob")];
-    const toldAlice = (text: string): boolean => alice.messages.some((m) => m.text.includes(text));
+    const toldAlice = (text: string): boolean => timesTold(text) > 0;
+    const timesTold = (text: string): number =>
+      alice.messages.filter((m) => m.text.includes(text)).length;
 
     // Alice joined first, so she saw Bob's join; Bob only saw his own.
     t.check({
       key: "join",
-      title: "Alice, who was already on, is told that Bob joined the proxy",
+      title: "Alice, who was already on, is told once that Bob joined the proxy",
       observed: { alice: alice.received() },
-      expect: { "Alice is told Bob joined": toldAlice("Bob joined the proxy.") },
+      expect: { "Alice is told once that Bob joined": timesTold("Bob joined the proxy.") === 1 },
     });
 
     await t.step("The console moves Bob to game", async () => {
@@ -42,7 +44,8 @@ export default proxyScenario({
         title: "Alice is told that Bob has been moved to the server game",
         observed: { alice: alice.received() },
         expect: {
-          "Alice is told Bob moved to game": toldAlice("Bob has been moved to the server game."),
+          "Alice is told once that Bob moved to game":
+            timesTold("Bob has been moved to the server game.") === 1,
         },
       });
     });
@@ -56,7 +59,7 @@ export default proxyScenario({
         key: "leave",
         title: "Alice is told that Bob left the proxy",
         observed: { alice: alice.received() },
-        expect: { "Alice is told Bob left": toldAlice("Bob left the proxy.") },
+        expect: { "Alice is told once that Bob left": timesTold("Bob left the proxy.") === 1 },
       });
     });
   },

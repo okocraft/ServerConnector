@@ -6,7 +6,7 @@ These tests cover what ServerConnector promises to the players and operators of 
 
 The operations are automated in [`e2e/`](e2e) (one scenario file per `OP`), on a real Velocity proxy with plain Paper backends, LuckPerms and bot players, using [`paper-e2e`](https://github.com/okocraft/public-ops/tree/main/paper-e2e). Run them with `./gradlew build` and then `paper-e2e run` (the [README of `paper-e2e`](https://github.com/okocraft/public-ops/tree/main/paper-e2e) shows how to start it), or start the `E2E` workflow before a release.
 
-Not covered: the first-join message (it needs LuckPerms to report a first login of a user, which a fresh test proxy does not distinguish reliably), and a Velocity plugin together with a Paper plugin.
+Not covered: the first-join message (not automated, no scenario was written for it), and `message-sending-setting` set to `false` (the notifications are only checked with the settings on).
 
 ## Core Behaviors
 
@@ -74,7 +74,7 @@ The plugin loads without errors, and a player joins through the proxy and ends u
 
 **Setup:** two backends (`hub`, `game`), permissions off, two bots. **Operation:** Bob joins after Alice; Bob is moved to `game`; Bob leaves.
 
-**Verify:** Alice is told, in turn, that Bob joined the proxy, was moved to the server game, and left the proxy.
+**Verify:** Alice is told, in turn and once each, that Bob joined the proxy, was moved to the server game, and left the proxy.
 
 **Covers:** CB-002, DP-001
 
@@ -90,7 +90,7 @@ The plugin loads without errors, and a player joins through the proxy and ends u
 
 ### OP-003: Permissions
 
-**Setup:** LuckPerms; the default group has the proxy and `hub` nodes. **Operation:** Alice joins; `send Alice game` without the `game` node; the node is granted and the same `send` is repeated; the proxy node is removed and a new player joins.
+**Setup:** LuckPerms; the default group has the proxy and `hub` nodes. **Operation:** Alice joins; `send Alice game` without the `game` node; the node is granted and the same `send` is repeated; the proxy node is removed and new players join until one is refused.
 
 **Verify:** Alice lands on `hub`; the first `send` is refused with the message and she stays; after the grant it works (the control); the new player is refused at login with the reason.
 
@@ -98,11 +98,21 @@ The plugin loads without errors, and a player joins through the proxy and ends u
 
 ### OP-004: `/game`
 
-**Operation:** Alice types `/game` without `serverconnector.slashserver.game`, then with it, then once more.
+**Operation:** Alice types `/game` without `serverconnector.slashserver.game`, then with it, then once more. Then she types `/game Bob` without `serverconnector.slashserver.other-players`, with it, and `/game NoSuchGuy`.
 
-**Verify:** The first is refused and she stays; the second says it is connecting and she ends up on `game`; the third says she is already connected.
+**Verify:** The first is refused and she stays; the second says it is connecting and she ends up on `game`; the third says she is already connected. `/game Bob` is refused and Bob stays on `hub`; with the permission Bob is moved to `game` and Alice is told; the missing player is reported.
 
 **Covers:** CB-003, DP-002
+
+### OP-005: Initial server
+
+**Setup:** three backends (`hub`, `game`, `safe`), permission checks on, `server-to-send-when-kicked: "safe"`; the default group has the proxy node and the `safe` node but not the `hub` node. `hub` is the proxy's own first server, so only the plugin can send Alice to `safe`.
+
+**Operation:** Alice joins the proxy.
+
+**Verify:** The proxy reports her on `safe`.
+
+**Covers:** CB-001, DP-001
 
 ## Conditional Test Areas
 

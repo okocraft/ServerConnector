@@ -22,8 +22,11 @@ export default proxyScenario({
   files: { [CONFIG_FILE]: CONFIG },
   async run(env, t) {
     const alice = env.bot("Alice");
-    env.proxy.command("send Alice game");
-    const onGame = await env.waitForServer("Alice", "game");
+    let onGame = false;
+    await t.step("The console moves Alice to game", async () => {
+      env.proxy.command("send Alice game");
+      onGame = await env.waitForServer("Alice", "game");
+    });
 
     await t.step("The game server kicks Alice", async () => {
       // The kick comes from the backend, as a game server would do it.
