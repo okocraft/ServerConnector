@@ -1,5 +1,5 @@
 import { proxyScenario } from "@okocraft/paper-e2e";
-import { CONFIG_FILE, movedTo } from "./support.ts";
+import { CONFIG_FILE } from "./support.ts";
 
 // The fallback is not the proxy's own first server (`try`): only the plugin can send her to `safe`.
 const CONFIG = `server-to-send-when-kicked: "safe"
@@ -23,7 +23,7 @@ export default proxyScenario({
   async run(env, t) {
     const alice = env.bot("Alice");
     env.proxy.command("send Alice game");
-    const onGame = await movedTo(env, "Alice", "game");
+    const onGame = await env.waitForServer("Alice", "game");
 
     await t.step("The game server kicks Alice", async () => {
       // The kick comes from the backend, as a game server would do it.
@@ -31,7 +31,7 @@ export default proxyScenario({
         until: () => alice.messages.some((m) => m.text.includes("kicked from the server")),
         timeoutMs: KICK_MESSAGE_TIMEOUT_MS,
       });
-      const onSafe = await movedTo(env, "Alice", "safe");
+      const onSafe = await env.waitForServer("Alice", "safe");
       const seen = alice.received();
       t.check({
         key: "fallback",

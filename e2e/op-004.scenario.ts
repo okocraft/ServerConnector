@@ -1,7 +1,10 @@
 import { proxyScenario, type ProxyEnv } from "@okocraft/paper-e2e";
-import { grant, movedTo } from "./support.ts";
 
 const REPLY_TIMEOUT_MS = 5_000;
+/** A /game the proxy allows completes within a couple of seconds. */
+const MOVE_WINDOW_MS = 2_000;
+/** The proxy takes a moment to apply a permission change from LuckPerms. */
+const GRANT_PROPAGATION_MS = 15_000;
 
 /** Types `/game` as Alice; returns what she is told. */
 async function typeGame(env: ProxyEnv): Promise<string[]> {
@@ -25,23 +28,27 @@ export default proxyScenario({
   bots: ["Alice"],
   async run(env, t) {
     await t.step("Alice types /game without serverconnector.slashserver.game", async () => {
-      const replies = await typeGame(env);
-      const on = await env.serverOf("Alice", 500);
-      t.check({
+      await typeGame(env);
+      await t.checkAbsent({
         key: "no-permission",
         title: "Without serverconnector.slashserver.game, /game is refused and Alice stays on hub",
-        observed: { replies, aliceOn: on },
-        expect: {
-          "Alice stays on hub": on === "hub",
+        control: "allowed",
+        window: { ms: MOVE_WINDOW_MS, reason: "a permitted /game completes within this time" },
+        observe: async () => ({
+          replies: env.bot("Alice").received().messages,
+          aliceOn: await env.serverOf("Alice", 500),
+        }),
+        expect: ({ replies, aliceOn }) => ({
+          "Alice stays on hub": aliceOn === "hub",
           "Alice is told she may not": replies.some((m) =>
             m.includes("don't have the permission to execute this command"),
           ),
-        },
+        }),
       });
     });
 
     await t.step("The console grants the permission; Alice types /game", async () => {
-      grant(env, "serverconnector.slashserver.game");
+      env.grant("serverconnector.slashserver.game");
       // The grant takes a moment to reach the proxy: type until she is told she is connecting.
       let replies: string[] = [];
       await env.waitUntil(
@@ -49,10 +56,10 @@ export default proxyScenario({
           replies = await typeGame(env);
           return replies.some((m) => m.includes("Connecting to the server game"));
         },
-        15_000,
+        GRANT_PROPAGATION_MS,
         500,
       );
-      const moved = await movedTo(env, "Alice", "game");
+      const moved = await env.waitForServer("Alice", "game");
       t.check({
         key: "allowed",
         title:

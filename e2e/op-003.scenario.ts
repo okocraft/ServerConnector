@@ -1,7 +1,11 @@
 import { proxyScenario } from "@okocraft/paper-e2e";
-import { grant } from "./support.ts";
 
 const REPLY_TIMEOUT_MS = 5_000;
+/** A move the proxy allows completes within a couple of seconds. */
+const MOVE_WINDOW_MS = 2_000;
+/** The proxy takes a moment to apply a permission change from LuckPerms. */
+const GRANT_PROPAGATION_MS = 15_000;
+const REVOKE_PROPAGATION_MS = 10_000;
 
 /** The default configuration: permissions are checked for the proxy and for every server. */
 export default proxyScenario({
@@ -33,18 +37,21 @@ export default proxyScenario({
           until: () => alice.messages.length > 0,
           timeoutMs: REPLY_TIMEOUT_MS,
         });
-        const seen = alice.received();
-        const on = await env.serverOf("Alice", 500);
-        t.check({
+        await t.checkAbsent({
           key: "server-denied",
           title: "Without serverconnector.connect.game Alice is told so and stays on hub",
-          observed: { alice: seen, aliceOn: on },
-          expect: {
-            "Alice stays on hub": on === "hub",
+          control: "server-allowed",
+          window: { ms: MOVE_WINDOW_MS, reason: "a permitted move completes within this time" },
+          observe: async () => ({
+            alice: alice.received(),
+            aliceOn: await env.serverOf("Alice", 500),
+          }),
+          expect: ({ alice: seen, aliceOn }) => ({
+            "Alice stays on hub": aliceOn === "hub",
             "Alice is told she may not connect": seen.messages.some((m) =>
               m.includes("don't have the permission to connect to the server game"),
             ),
-          },
+          }),
         });
       },
     );
@@ -52,14 +59,14 @@ export default proxyScenario({
     await t.step(
       "The console grants serverconnector.connect.game and sends Alice again",
       async () => {
-        grant(env, "serverconnector.connect.game");
+        env.grant("serverconnector.connect.game");
         // The grant takes a moment to reach the proxy: send until it works.
         const moved = await env.waitUntil(
           async () => {
             env.proxy.command("send Alice game");
             return (await env.serverOf("Alice", 1500)) === "game";
           },
-          15_000,
+          GRANT_PROPAGATION_MS,
           1000,
         );
         t.check({
@@ -78,7 +85,7 @@ export default proxyScenario({
         // The revoke takes a moment too: probe with a throwaway player until logins are refused.
         await env.waitUntil(
           async () => !(await env.tryJoin({ username: "Bob" })).joined,
-          10_000,
+          REVOKE_PROPAGATION_MS,
           1000,
         );
         const carol = await env.tryJoin({ username: "Carol" });
