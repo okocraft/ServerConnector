@@ -1,16 +1,14 @@
 import { proxyScenario } from "@okocraft/paper-e2e";
+import {
+  GRANT_PROPAGATION_MS,
+  MOVE_WINDOW_MS,
+  REPLY_TIMEOUT_MS,
+  RETRY_INTERVAL_MS,
+  WHERE_TIMEOUT_MS,
+} from "./support.ts";
 
-const REPLY_TIMEOUT_MS = 5_000;
-/** A move the proxy allows completes within a couple of seconds. */
-const MOVE_WINDOW_MS = 2_000;
-/** The proxy takes a moment to apply a permission change from LuckPerms. */
-const GRANT_PROPAGATION_MS = 15_000;
 const REVOKE_PROPAGATION_MS = 10_000;
-/** How long to wait for the proxy to report where a player is. */
-const WHERE_TIMEOUT_MS = 500;
 const WHERE_AFTER_MOVE_TIMEOUT_MS = 1_500;
-/** Pause between two attempts while a permission change propagates. */
-const RETRY_INTERVAL_MS = 1_000;
 
 /** The default configuration: permissions are checked for the proxy and for every server. */
 export default proxyScenario({

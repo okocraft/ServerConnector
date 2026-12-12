@@ -1,14 +1,11 @@
 import { proxyScenario, type ProxyEnv } from "@okocraft/paper-e2e";
-
-const REPLY_TIMEOUT_MS = 5_000;
-/** A /game the proxy allows completes within a couple of seconds. */
-const MOVE_WINDOW_MS = 2_000;
-/** The proxy takes a moment to apply a permission change from LuckPerms. */
-const GRANT_PROPAGATION_MS = 15_000;
-/** How long to wait for the proxy to report where a player is. */
-const WHERE_TIMEOUT_MS = 500;
-/** Pause between two attempts while a permission change propagates. */
-const RETRY_INTERVAL_MS = 1_000;
+import {
+  GRANT_PROPAGATION_MS,
+  MOVE_WINDOW_MS,
+  REPLY_TIMEOUT_MS,
+  RETRY_INTERVAL_MS,
+  WHERE_TIMEOUT_MS,
+} from "./support.ts";
 
 /** Types a command as Alice; returns what she is told. */
 async function typeGame(env: ProxyEnv, command = "/game"): Promise<string[]> {
@@ -62,7 +59,7 @@ export default proxyScenario({
           return replies.some((m) => m.includes("Connecting to the server game"));
         },
         GRANT_PROPAGATION_MS,
-        500,
+        RETRY_INTERVAL_MS,
       );
       const moved = await env.waitForServer("Alice", "game");
       t.check({
@@ -96,10 +93,7 @@ export default proxyScenario({
       "Alice types /game Bob without serverconnector.slashserver.other-players",
       async () => {
         const alice = env.bot("Alice");
-        await env.act(() => alice.chat("/game Bob"), {
-          until: () => alice.messages.length > 0,
-          timeoutMs: REPLY_TIMEOUT_MS,
-        });
+        await typeGame(env, "/game Bob");
         await t.checkAbsent({
           key: "other-refused",
           title: "Without the other-players permission, /game Bob is refused and Bob stays on hub",
